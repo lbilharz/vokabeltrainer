@@ -13,7 +13,7 @@ import { dayNumber, getCard } from "@shared/srs";
 import { applyResponse, mergeSets, outgoing, touch } from "@shared/sync";
 import type { CardState, Foreign, Item, RawItem, SetDoc } from "@shared/types";
 import { Settings } from "./components/Settings";
-import { TEMPLATES, buildSets } from "./data/sets";
+import { TEMPLATES, buildSets, rawItemId } from "./data/sets";
 import { type User, postSync } from "./lib/account";
 import { ApiError } from "./lib/api";
 import { ensureAudio, loadAudioIndex, speak, stop } from "./lib/audio";
@@ -391,6 +391,52 @@ export function Trainer({ user, onSignedOut }: Props) {
     syncSoon();
   };
 
+  /**
+   * Ändert einen Eintrag der aktuellen Lektion oder entfernt ihn (`change` ist dann null).
+   *
+   * Die Kennung einer Karte hängt an ihrem Text. Ein neuer Text gibt eine neue Kennung.
+   * Der Lernstand und der Vermerk "sicher" für den Test ziehen deshalb mit um.
+   * Der letzte Eintrag bleibt. Eine leere Lektion löscht man in den Einstellungen.
+   */
+  const changeItem = (itemId: string, change: { fr: string; de: string; n: string } | null) => {
+    if (!active) return;
+    const now = Date.now();
+    const cards = active.cards;
+    setData((prev) => {
+      const doc = prev.sets[active.id];
+      if (!doc?.data) return prev;
+      const index = doc.data.items.findIndex((raw) => rawItemId(doc.id, raw, cards) === itemId);
+      if (index < 0) return prev;
+      const items = [...doc.data.items];
+      let next: Persisted = prev;
+      if (change === null) {
+        if (items.length <= 1) return prev;
+        items.splice(index, 1);
+      } else {
+        const { n: _old, ...rest } = items[index]!;
+        const edited = { ...rest, fr: change.fr, de: change.de, ...(change.n ? { n: change.n } : {}) };
+        const newId = rawItemId(doc.id, edited, cards);
+        // Gibt es den neuen Text schon in der Lektion, bleibt alles, wie es ist.
+        if (newId !== itemId && items.some((raw) => rawItemId(doc.id, raw, cards) === newId)) return prev;
+        items[index] = edited;
+        if (newId !== itemId) {
+          const state = prev.cards[itemId];
+          if (state) next = { ...next, cards: { ...next.cards, [newId]: state }, sync: touch(next.sync, newId, now) };
+          if (prev.focus?.sure.includes(itemId)) {
+            const sure = prev.focus.sure.map((id) => (id === itemId ? newId : id));
+            next = { ...next, focus: { ...prev.focus, sure }, metaT: now, metaDirty: true };
+          }
+        }
+      }
+      return {
+        ...next,
+        sets: { ...prev.sets, [doc.id]: { ...doc, t: now, data: { ...doc.data, items } } },
+        setsDirty: [...new Set([...prev.setsDirty, doc.id])],
+      };
+    });
+    syncSoon();
+  };
+
   /** Entfernt die aktuelle Lektion. Der leere Eintrag bleibt, damit die Löschung mitwandert. */
   const deleteActive = () => {
     if (!active) return;
@@ -501,7 +547,7 @@ export function Trainer({ user, onSignedOut }: Props) {
         />
       )}
       {view.name === "list" && active && (
-        <WordList set={active} progress={data.cards} rate={data.settings.rate} onBack={goHome} />
+        <WordList set={active} progress={data.cards} rate={data.settings.rate} onChange={changeItem} onBack={goHome} />
       )}
       {view.name === "lessons" && (
         <Lessons

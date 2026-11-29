@@ -2308,3 +2308,63 @@ a.btn {
   font-style: italic;
   color: var(--muted);
 }
+
+/* ---------- Liste: Eintrag ändern ---------- */
+
+.list-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.list-group li.list-edit {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 14px;
+  margin: 6px 0;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.list-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.list-edit textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  /* Unter 16px zoomt iOS beim Tippen in die Seite. */
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.list-edit textarea:focus {
+  outline: none;
+  border-color: var(--rose);
+}
+
+.list-edit-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.text-btn.danger {
+  color: var(--rose-dark);
+}

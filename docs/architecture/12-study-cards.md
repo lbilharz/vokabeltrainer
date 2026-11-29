@@ -55,5 +55,5 @@ The task kind is `recall` (`shared/session.ts`). A card lesson knows no other ki
 - The lesson list names the subject of a card lesson, for example "Biologie · heute fotografiert". Home and other screens still use "Wortschatz" and "Wörter".
 - A labelled sketch becomes one question that asks for all parts by name. There is no labelling task, and the app does not keep the picture.
 - The notes of a student can be wrong or thin. The model copies them. The app then trains them.
-- The model sometimes adds a few words that are not on the page. The prompt forbids it, the review page is the safety net.
+- The model sometimes adds a few words that are not on the page. The prompt forbids it, the review page is the safety net. A saved card can still be changed or removed in the list of the lesson (see `07-lessons-and-test-focus.md`).
 - An older app version shows a card lesson as vocabulary and would ask the child to type the answers.

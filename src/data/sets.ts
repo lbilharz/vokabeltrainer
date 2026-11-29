@@ -1,6 +1,6 @@
 import { foreignOf } from "@shared/lang";
 import { itemId } from "@shared/text";
-import type { Foreign, Item, SetData, SetDoc } from "@shared/types";
+import type { Foreign, Item, RawItem, SetData, SetDoc } from "@shared/types";
 import saetze from "./saetze.json";
 import u2 from "./u2.json";
 
@@ -28,6 +28,14 @@ export interface SetView {
   createdAt: number;
 }
 
+/**
+ * Die Kennung eines Eintrags in seiner Lektion.
+ * Zwei Fragen können dieselbe Antwort haben. Bei Lernkarten gehört deshalb die Frage zur Kennung.
+ */
+export function rawItemId(setId: string, raw: RawItem, cards: boolean): string {
+  return itemId(setId, cards ? `${raw.de}\n${raw.fr}` : raw.fr);
+}
+
 /** Die Lektionen eines Kontos mit festen Kennungen je Eintrag. Die neueste steht vorn, ohne Datum zuletzt. */
 export function buildSets(docs: Record<string, SetDoc>): SetView[] {
   return Object.values(docs)
@@ -39,8 +47,7 @@ export function buildSets(docs: Record<string, SetDoc>): SetView[] {
       const taken = new Set<string>();
       const items: Item[] = [];
       for (const raw of doc.data.items) {
-        // Zwei Fragen können dieselbe Antwort haben. Bei Lernkarten gehört deshalb die Frage zur Kennung.
-        const id = itemId(doc.id, cards ? `${raw.de}\n${raw.fr}` : raw.fr);
+        const id = rawItemId(doc.id, raw, cards);
         if (taken.has(id)) continue;
         taken.add(id);
         items.push({ ...raw, id, setId: doc.id, lang, ...(cards ? { cards } : {}) });

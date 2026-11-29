@@ -17,6 +17,8 @@ A child had a biology test in the following week. The material was ten photos: h
 
 7. **First real use, first fix.** A card asked "Welche Bereiche und Strukturen des Gehirns sind in der Skizze beschriftet?". Without the sketch that is nonsense. The prompt now demands that every card makes sense without the page. A retest on four pages gave no card that points at the page.
 
+8. **Change and remove entries after saving.** The bad card was already in a saved lesson. Until then a saved lesson could only be renamed or deleted. Now every entry in the list of a lesson has a pencil. This also works for vocabulary.
+
 ## Decisions and reasons
 
 - **Reuse the vocabulary entry fields.** Sync, boxes, stations, daily plan and test focus work unchanged. That made the change small enough for one evening.
@@ -29,6 +31,7 @@ A child had a biology test in the following week. The material was ten photos: h
 - Two of the ten photos through the local Worker: both detected as study material, subject "Biologie", 6 cards and 1 card.
 - A practice round in the browser at phone width with a card lesson and a French lesson in one account: reveal, "Gewusst", "Noch nicht", the streak sheet after three, a wrong card coming back at the end, a French card in the same round.
 - 318 tests pass, 3 of them new.
+- Changing and removing a card in the browser: the text changed, the learning state moved to the new id, the removed card was gone.
 
 ## Compromises and open points
 
