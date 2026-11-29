@@ -65,7 +65,7 @@ The app speaks the foreign word with a recording. If there is none yet, the devi
 ### Two sources
 
 - Bundled files under `public/audio/<fr|de>/<hash>.mp3`. They belong to the templates. `public/audio/index.json` lists them.
-- Recordings for photographed words under `GET /api/audio/<fr|en>/<hash>.mp3`. They live in R2 and apply to all accounts. Each language has its own folder.
+- Recordings for photographed words under `GET /api/audio/v4/<fr|en>/<hash>.mp3`. They live in R2 and apply to all accounts. Each language has its own folder inside the current set `v4`.
 
 ### Flow for photographed words
 
@@ -80,7 +80,7 @@ The file name is computed from the text. `fnv1a` and `sayText` are in `shared/te
 ### Decisions
 
 **Render each recording alone.**
-Reason: The first version was made in blocks with pauses. The voice then spoke at list speed, almost twice as fast. One recording per request at speed 0.95 sounds calmer. Single words end with a full stop. That gives a natural stress.
+Reason: The first version was made in blocks with pauses. The voice then spoke at list speed, almost twice as fast. One recording per request sounds calmer. Single words end with a full stop. That gives a natural stress.
 
 **Only the foreign language is recorded.**
 The UI never speaks German. So no German recordings are created any more. The old German files remain in `public/audio/de/`.
@@ -88,8 +88,14 @@ The UI never speaks German. So no German recordings are created any more. The ol
 **One native voice per language.**
 Reason: The model guesses the language from the text. A French voice may read a word like "table" the French way. A voice whose mother tongue is English reads it the English way. The English voice is British, like the school books.
 
+**The model gets the language, and a new model gets a new set of files.**
+The first model (`eleven_multilingual_v2`) guessed the language from the text. With single words it dropped sounds: "Dijon" became "Djon", "pardon" became "paron". Since 29 November 2026 the Worker uses `eleven_v4` and sends `language_code`. A listening test with eight words decided that.
+The recordings of a model form a set (`AUDIO_SET` in `worker/audio.ts` and `src/lib/audio.ts`). The set is part of the file name in R2, of the address and of the list the app keeps. So no device plays an old recording from a cache.
+An older app version asks without a set. It still gets the old files, and nothing new is recorded for it.
+Trade-off: After a change of the set every word is recorded once more. The old files stay in R2 until someone removes them.
+
 **Recordings apply to all accounts.**
-Reason: A word is paid for once. Recordings contain only vocabulary and no data about children. So `GET /api/audio/<lang>/...` needs no login.
+Reason: A word is paid for once. Recordings contain only vocabulary and no data about children. So `GET /api/audio/v4/<lang>/...` needs no login.
 
 **Range requests.**
 Safari asks for audio in parts. The Worker and the service worker answer `Range`.
@@ -103,4 +109,6 @@ Safari allows it only directly inside a click and not after a failed load. So th
 
 ### Voice and model
 
-The voices (one per language), the model (`eleven_multilingual_v2`), format and speed are in `worker/audio.ts`. `tools/render_tts.py` holds the same values for French. Change both together.
+The voices (one per language), the model (`eleven_v4`) and the format are in `worker/audio.ts`. The model has no speed setting. The app sets the speed when it plays a recording.
+`tools/render_tts.py` made the bundled template files with the older model and still names it.
+If a single word still sounds wrong, `eleven_v4` accepts the word in phonetic spelling between slashes, for example `/diʒɔ̃/`. The app does not use that yet.

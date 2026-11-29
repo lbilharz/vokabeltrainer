@@ -9,7 +9,7 @@ import { apiPost } from "./api";
  *
  * Es gibt zwei Quellen für Aufnahmen:
  * - mitgelieferte Dateien unter /audio/<lang>/<hash>.mp3, gelistet in /audio/index.json,
- * - Aufnahmen für fotografierte Wörter unter /api/audio/<fr|en>/<hash>.mp3.
+ * - Aufnahmen für fotografierte Wörter unter /api/audio/v4/<fr|en>/<hash>.mp3.
  *
  * Die App muss sofort wissen, ob es eine Aufnahme gibt. Safari erlaubt die Stimme
  * des Geräts nur direkt in einem Klick und nicht erst nach einem fehlgeschlagenen Laden.
@@ -17,8 +17,13 @@ import { apiPost } from "./api";
  */
 
 const BASE = "/audio/";
-const remoteBase = (lang: Foreign) => `/api/audio/${lang}/`;
-const remoteKey = (lang: Foreign) => `travok_audio_${lang}`;
+/**
+ * Der Satz der Aufnahmen. Derselbe Name wie AUDIO_SET in worker/audio.ts.
+ * Ein neues Modell bekommt einen neuen Satz mit neuer Adresse. So spielt kein Gerät eine alte Aufnahme aus dem Zwischenspeicher.
+ */
+const AUDIO_SET = "v4";
+const remoteBase = (lang: Foreign) => `/api/audio/${AUDIO_SET}/${lang}/`;
+const remoteKey = (lang: Foreign) => `travok_audio_${AUDIO_SET}_${lang}`;
 
 /** Ein Text mit seiner Sprache. Dasselbe Wort klingt in zwei Sprachen verschieden. */
 export interface Spoken {
@@ -201,7 +206,7 @@ async function ensureLang(texts: string[], lang: Foreign): Promise<boolean> {
   // Obergrenze für die Zahl der Aufrufe, falls der Server immer wieder "später" sagt.
   for (let round = 0; todo.length > 0 && round < 400; round++) {
     const batch = todo.slice(0, BATCH);
-    const response = await apiPost<EnsureResponse>("/api/audio/ensure", { texts: batch, lang });
+    const response = await apiPost<EnsureResponse>("/api/audio/ensure", { texts: batch, lang, set: AUDIO_SET });
     const ready = new Set(response.ready);
     const pending = new Set(response.pending);
     for (const hash of ready) known.add(hash);

@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import { FOREIGN } from "../shared/lang";
@@ -12,14 +12,25 @@ import { spend } from "./usage";
 export const audio = new Hono<{ Bindings: Env }>();
 
 /**
- * Stimme, Modell, Format und Tempo. Die französische Stimme ist dieselbe wie in tools/render_tts.py.
+ * Stimme, Modell und Format. Die französische Stimme ist dieselbe wie in tools/render_tts.py.
  * Jede Sprache hat eine Stimme, die sie als Muttersprache spricht. Sonst klingt "table" französisch.
  * fr: "Victoria - Content Creator". en: "Alice - Clear, Engaging Educator", britisch wie im Schulbuch.
  */
 const VOICE_IDS: Record<Foreign, string> = { fr: "O31r762Gb3WFygrEOGh0", en: "Xb7hH8MSUJpSbSDYk0k2" };
-const MODEL_ID = "eleven_multilingual_v2";
+/**
+ * Das Modell bekommt die Sprache ausdrücklich mit (`language_code`).
+ * Das frühere Modell eleven_multilingual_v2 riet sie aus dem Text und verschluckte bei einzelnen Wörtern Laute:
+ * aus "Dijon" wurde "Djon", aus "pardon" wurde "paron". Im Hörvergleich vom 29.11.2026 war eleven_v4 am besten.
+ * Dieses Modell kennt keine Angabe zum Tempo. Das Tempo regelt die App beim Abspielen.
+ */
+const MODEL_ID = "eleven_v4";
 const OUTPUT_FORMAT = "mp3_44100_128";
-const SPEED = 0.95;
+/**
+ * Der Satz der Aufnahmen. Er steht vorn im Namen der Datei und in der Adresse.
+ * Ein neues Modell bekommt einen neuen Satz. So bleiben alte Aufnahmen nirgends im Zwischenspeicher hängen.
+ * Den Namen kennt auch src/lib/audio.ts.
+ */
+const AUDIO_SET = "v4";
 const elevenLabsUrl = (lang: Foreign) =>
   `https://api.elevenlabs.io/v1/text-to-speech/${VOICE_IDS[lang]}?output_format=${OUTPUT_FORMAT}`;
 
@@ -30,6 +41,11 @@ const requestSchema = z.object({
   texts: z.array(z.string().min(1).max(LIMITS.MAX_AUDIO_CHARS)).min(1).max(LIMITS.MAX_AUDIO_TEXTS),
   /** Die Sprache der Texte. Ältere Fassungen der App schicken sie nicht. Dann ist es Französisch. */
   lang: z.enum(FOREIGN).default("fr"),
+  /**
+   * Der Satz der Aufnahmen, den die App abspielt. Ältere Fassungen der App schicken ihn nicht.
+   * Sie spielen die alten Aufnahmen ab. Für die entsteht nichts Neues mehr.
+   */
+  set: z.literal(AUDIO_SET).optional(),
 });
 
 type Stopped = "limit" | "unconfigured" | "failed";
@@ -47,7 +63,7 @@ async function renderOne(apiKey: string, text: string, lang: Foreign): Promise<A
       body: JSON.stringify({
         text: spoken,
         model_id: MODEL_ID,
-        voice_settings: { speed: SPEED },
+        language_code: lang,
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -75,7 +91,8 @@ audio.post("/audio/ensure", async (context) => {
   const session = await requireSession(context, db);
 
   // Kaputtes JSON und falsche Felder werden in worker/index.ts zu 400.
-  const { texts, lang } = requestSchema.parse(await context.req.json());
+  const { texts, lang, set } = requestSchema.parse(await context.req.json());
+  const folder = set ? `${set}/${lang}` : lang;
 
   // Pro Hash ein Text. Der Hash gilt für den Text genau so, wie er kam.
   const byHash = new Map<string, string>();
@@ -87,13 +104,14 @@ audio.post("/audio/ensure", async (context) => {
 
   // Alle Nachfragen beim Speicher laufen zugleich.
   const hashes = [...byHash.keys()];
-  const heads = await Promise.all(hashes.map((hash) => context.env.AUDIO.head(`${lang}/${hash}.mp3`)));
+  const heads = await Promise.all(hashes.map((hash) => context.env.AUDIO.head(`${folder}/${hash}.mp3`)));
   const ready = hashes.filter((_, index) => heads[index]);
   const missing = hashes.filter((_, index) => !heads[index]);
 
   const pending: string[] = [];
   let stopped: Stopped | undefined;
-  const apiKey = context.env.ELEVENLABS_API_KEY;
+  // Ohne Satz fragt eine ältere Fassung der App. Für den alten Satz wird nichts mehr aufgenommen.
+  const apiKey = set ? context.env.ELEVENLABS_API_KEY : undefined;
   let renders = 0;
 
   for (let i = 0; i < missing.length; i++) {
@@ -124,7 +142,7 @@ audio.post("/audio/ensure", async (context) => {
       stopped = "failed";
       break;
     }
-    await context.env.AUDIO.put(`${lang}/${hash}.mp3`, bytes, { httpMetadata: { contentType: "audio/mpeg" } });
+    await context.env.AUDIO.put(`${folder}/${hash}.mp3`, bytes, { httpMetadata: { contentType: "audio/mpeg" } });
     ready.push(hash);
   }
 
@@ -151,12 +169,17 @@ function parseRange(header: string, size: number): { start: number; end: number 
 }
 
 /** Liefert eine mp3. Ohne Anmeldung, die Dateien sind nicht geheim. Mit Range, weil Safari es für Audio braucht. */
-audio.get("/audio/:lang/:file", async (context) => {
-  const lang = context.req.param("lang");
-  const file = context.req.param("file");
+audio.get("/audio/:lang/:file", (context) => serve(context, context.req.param("lang"), context.req.param("file"), ""));
+
+/** Die Aufnahmen des aktuellen Satzes. */
+audio.get(`/audio/${AUDIO_SET}/:lang/:file`, (context) =>
+  serve(context, context.req.param("lang"), context.req.param("file"), `${AUDIO_SET}/`),
+);
+
+async function serve(context: Context<{ Bindings: Env }>, lang: string, file: string, prefix: string): Promise<Response> {
   if (!(FOREIGN as readonly string[]).includes(lang)) return context.json(NOT_FOUND, 404);
   if (!/^[0-9a-f]{8}\.mp3$/.test(file)) return context.json(NOT_FOUND, 404);
-  const key = `${lang}/${file}`;
+  const key = `${prefix}${lang}/${file}`;
 
   const head = await context.env.AUDIO.head(key);
   if (!head) return context.json(NOT_FOUND, 404);
@@ -190,4 +213,4 @@ audio.get("/audio/:lang/:file", async (context) => {
   const object = await context.env.AUDIO.get(key);
   if (!object) return context.json(NOT_FOUND, 404);
   return new Response(object.body, { headers: { ...headers, "Content-Length": String(object.size) } });
-});
+}
