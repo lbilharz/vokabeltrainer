@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.2.5",
-    "@simplewebauthn/server": "^13.3.3",
+    "@simplewebauthn/server": "^14.1.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.20",
     "react": "^19.2.8",
