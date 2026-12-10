@@ -49,3 +49,11 @@ npm run typecheck
 
 - The words in the sample lessons and test sheets are self-written. The repository contains no school book content.
 - Coding agents follow [`AGENTS.md`](AGENTS.md).
+
+## Licence
+
+The code is under the [MIT licence](LICENSE).
+
+Large parts of this code were written with an AI coding agent.
+
+The licence covers the code. It does not cover the name and the domain vok.cards.
